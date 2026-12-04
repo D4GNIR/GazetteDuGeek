@@ -383,6 +383,33 @@ class KeywordCategoryTests(unittest.TestCase):
         self.assertEqual(self.cat("Bambu Lab AI print monitoring", "3d"), "3d")
 
 
+class DevAndFollowTests(unittest.TestCase):
+    def test_dev_keywords(self):
+        cat = lambda title: g.keyword_category({"title": title, "cat": "tech"})  # noqa: E731
+        self.assertEqual(cat("Laravel Rust est en bêta"), "dev")
+        self.assertEqual(cat("Linux 7.2 est disponible"), "dev")
+        for title in ["Taylor Swift en concert", "Fans react to the new iPhone", "Framework Laptop 16 review"]:
+            self.assertEqual(cat(title), "tech", title)
+
+    def test_followed_single_site_topic_is_major(self):
+        t = g.make_topic([art("Laravel Rust est en bêta", "Developpez.com", cat="dev", lang="fr")])
+        self.assertEqual(t["followed"], "laravel")
+        self.assertTrue(g.is_major(t))
+        s = g.classify([g.make_topic([art("Big story", "A"), art("Big story", "B"), art("Big story", "C")]), t])
+        self.assertIn(t, [s["une"]] + s["majors"])  # Une ou majeur, jamais relégué en brève
+        self.assertIn("★ Suivi", g.tags(t))
+
+    def test_followed_ignored_for_gaming(self):
+        t = g.make_topic([art("Rust : nouvelle saison sur Xbox", "Jeuxvideo.com", cat="gaming", lang="fr")])
+        self.assertEqual(t["followed"], "")
+
+    def test_gaming_weighs_half(self):
+        game_w = g.make_topic([dict(art("GTA 6 news", s), cat="gaming") for s in ("A", "B", "C", "D")])
+        tech = g.make_topic([art("Nvidia news", s) for s in ("A", "B", "C")])
+        self.assertLess(game_w["score"], tech["score"])
+        self.assertEqual(g.classify([game_w, tech])["une"], tech)
+
+
 class FrenchFirstTests(unittest.TestCase):
     def test_french_breaks_ties_but_not_more(self):
         fr = g.make_topic([art("Nouvelle console annoncée", "Numerama", lang="fr")])

@@ -1,6 +1,6 @@
 # La Gazette du Geek
 
-Une page web au style journal qui résume les actus **tech, IA, gaming, impression 3D et geek** : la Une, les sujets majeurs, les brèves, et les rumeurs à surveiller. Elle tourne sur le NAS dans Docker et s'ouvre depuis l'écran d'accueil du téléphone, via le VPN.
+Une page web au style journal qui résume les actus **tech, IA, dev, gaming, impression 3D et geek** : la Une, les sujets majeurs, les brèves, et les rumeurs à surveiller. Elle tourne sur le NAS dans Docker et s'ouvre depuis l'écran d'accueil du téléphone, via le VPN.
 
 - Un seul script, `gazette.py`, sans dépendance (Python 3.9 ou plus).
 - Aucun JavaScript dans les pages. Le thème clair ou sombre suit le téléphone, ou peut être forcé avec `GAZETTE_THEME` (voir « Réglages Docker »).
@@ -39,7 +39,9 @@ Tout est en haut de `gazette.py`, section **RÉGLAGES** :
 
 - `FEEDS` : la liste des flux (catégorie, nom, langue, URL). Mettre un `#` devant une ligne pour la désactiver.
 - `CATEGORIES` : les catégories affichées (clé, libellé, couleur).
-- `KEYWORD_CATEGORIES` : catégories attribuées par mots-clés du titre (voir « Catégorie IA »).
+- `KEYWORD_CATEGORIES` : catégories attribuées par mots-clés du titre (voir « Catégories IA et Dev »).
+- `FOLLOW_WORDS` : tes **sujets suivis** (par défaut Laravel, Rust, PHP). Voir plus bas.
+- `CATEGORY_WEIGHTS` : poids d'une catégorie dans le score (le gaming compte pour moitié).
 - `ALERT_WORDS`, `RUMOR_WORDS` : mots qui envoient un sujet en majeur ou en « à surveiller ». La comparaison se fait sans accents ni majuscules, et `*` accepte n'importe quelle fin de mot.
 - `SYNONYMS`, `STOPWORDS`, `GROUP_*` : réglage du regroupement des titres.
 - `SCORE_*`, `MAJOR_*`, `MINOR_MAX`, `WATCH_MAX` : seuils de classement.
@@ -51,9 +53,9 @@ La traduction automatique (LibreTranslate) et la notification ntfy existent touj
 
 ### Règles de classement (cahier des charges §5)
 
-- **Score** : 2 points par site qui parle du sujet, plus 3 points si un mot d'alerte est présent.
+- **Score** : 2 points par site qui parle du sujet, plus 3 points si un mot d'alerte est présent, plus 4 points pour un sujet suivi. Le total est ensuite multiplié par le poids de la catégorie : 0,5 pour le gaming, 1 pour les autres.
 - **À la une** : le sujet au meilleur score (hors rumeurs).
-- **Majeurs** (5 au plus) : sujets repris par au moins 3 sites, ou contenant un mot d'alerte. S'il y en a moins de 3, on complète avec les sujets repris par 2 sites.
+- **Majeurs** (5 au plus) : sujets repris par au moins 3 sites, contenant un mot d'alerte, ou **suivis**. S'il y en a moins de 3, on complète avec les sujets repris par 2 sites.
 - **À surveiller** (4 au plus) : sujets où au moins la moitié des articles contient un mot de rumeur. Un seul « reportedly » parmi 7 articles ne suffit pas.
 - **En bref** (10 au plus) : le reste, du plus récent au plus ancien, en alternant les catégories.
 
@@ -63,7 +65,20 @@ La traduction automatique (LibreTranslate) et la notification ntfy existent touj
 - Dans « En bref », une brève française est classée comme si elle avait 6 heures de moins.
 - Quand un sujet est couvert en français et en anglais, c'est le titre et le résumé français qui s'affichent. Les sites anglais sont listés dans « Aussi sur ».
 
-### Catégorie IA
+### Sujets suivis
+
+Certaines infos essentielles ne sont couvertes que par un ou deux sites spécialisés, par exemple l'annonce de Laravel Rust. Avec le seul nombre de sites, elles finiraient au mieux en brève.
+
+Un sujet dont un titre contient un mot de `FOLLOW_WORDS` gagne 4 points et passe en **sujet majeur**, même s'il ne vient que d'un seul site. Il porte le badge **★ Suivi**. Ces mots sont ignorés pour le gaming, pour que le jeu vidéo Rust ne soit pas confondu avec le langage.
+
+### Gaming moins présent
+
+Les sites gaming parlent tous des mêmes jeux, si bien qu'un sujet gaming cumule facilement 5 à 8 sites et prenait la Une presque chaque jour. Son score est donc divisé par deux (`CATEGORY_WEIGHTS`). Une très grosse actu gaming, comme la sortie de GTA 6, peut encore faire la Une. Pour la réduire davantage, baisser la valeur (par exemple `0.3`).
+
+### Catégories IA et Dev
+
+**Dev** est alimentée par Developpez.com, le Journal du hacker, LinuxFr et Hacker News (seulement les sujets de la une à 250 points ou plus). Un article des flux **Tech** y passe aussi si son titre cite un langage, un framework ou un outil de développement : PHP, Laravel, Rust, Python, GitHub, Docker, Linux… Les mots ambigus sont évités : Swift (Taylor), React (« fans react »), Rails, Framework (l'ordinateur portable).
+
 
 Elle est alimentée de deux façons :
 
@@ -87,7 +102,7 @@ Une deuxième passe rattache ensuite un article isolé à un sujet déjà repris
 |---|---|
 | Fabbaloo | `/feed` répond 403 aux scripts ; `/feed/atom` fonctionne et c'est lui qui est utilisé. |
 | Warhammer Community | 403 sur toutes les adresses testées (protection anti-robots) : **désactivé**. |
-| Les 27 autres | OK au 14/11/2026. Au total, 17 flux français et 11 anglais. |
+| Les 31 autres | OK au 04/12/2026. Au total, 20 flux français et 12 anglais. |
 
 Un flux en erreur n'empêche pas l'édition d'être générée. Il est listé en bas de page.
 

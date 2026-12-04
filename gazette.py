@@ -44,7 +44,19 @@ CATEGORIES = {
     "3d": ("Impression 3D", "#ea580c"),
     "geek": ("Geek", "#9333ea"),
     "ia": ("IA", "#0891b2"),
+    "dev": ("Dev", "#a16207"),
 }
+
+# Poids d'une catégorie dans le score (1 = normal). Le gaming compte moitié moins : ses sites
+# parlent tous des mêmes jeux, ce qui gonflait le nombre de sites et lui donnait la Une chaque jour.
+CATEGORY_WEIGHTS = {"gaming": 0.5}
+
+# Sujets suivis : un sujet dont un titre contient un de ces mots gagne SCORE_FOLLOW points et
+# passe en « majeur », même s'il n'est couvert que par un seul site. Mêmes règles d'écriture que
+# KEYWORD_CATEGORIES (sigles en MAJUSCULES sensibles à la casse, « * » pour une fin de mot).
+# Ignoré pour le gaming (le jeu vidéo Rust n'est pas le langage).
+FOLLOW_WORDS = ["Laravel", "Rust", "PHP"]
+FOLLOW_IGNORED_CATS = ("gaming",)
 
 # Catégories par mots-clés : un article venant d'un flux des catégories listées passe dans la
 # nouvelle catégorie si son TITRE contient un de ces mots. Sans accents ni majuscules, « * » accepte
@@ -59,6 +71,18 @@ KEYWORD_CATEGORIES = [
         "intelligence artificielle", "artificial intelligence", "IA générative", "generative AI",
         "chatbot*", "agent* IA", "AI agent*", "machine learning", "deep learning",
         "apprentissage automatique", "réseau* de neurones", "neural network*",
+    ]),
+    # Dev : langages, frameworks et outils de développement repérés dans les flux Tech.
+    # « Rust » seul suffit ici : le jeu vidéo Rust est dans les flux Gaming, qui ne sont pas concernés.
+    # Mots ambigus évités : Swift (Taylor), React (« fans react »), Rails, Framework (l'ordinateur).
+    ("dev", ("tech",), [
+        "PHP", "Laravel", "Symfony", "Rust", "Python", "JavaScript", "TypeScript", "Node.js", "Deno",
+        "Golang", "Kotlin", "SwiftUI", "WebAssembly", "React.js", "React Native", "Vue.js", "Django",
+        "Ruby on Rails",
+        "GitHub", "GitLab", "Git", "VS Code", "Visual Studio", "JetBrains", "Docker", "Kubernetes",
+        "open source", "open-source", "développeur*", "developer*", "programmation", "programming",
+        "langage de programmation", "programming language", "compilateur", "compiler",
+        "API", "SDK", "npm", "PyPI", "Linux", "kernel", "noyau Linux",
     ]),
 ]
 
@@ -100,6 +124,12 @@ FEEDS = [
     ("ia", "Les Numériques (IA)", "fr", "https://www.lesnumeriques.com/intelligence-artificielle/rss.xml"),
     ("ia", "Le Monde Informatique (IA)", "fr", "https://www.lemondeinformatique.fr/flux-rss/thematique/intelligence-artificielle/rss.xml"),
     ("ia", "Journal du Net (IA)", "fr", "https://www.journaldunet.com/intelligence-artificielle/rss/"),
+    # Dev
+    ("dev", "Developpez.com", "fr", "https://www.developpez.com/index/rss"),
+    ("dev", "Journal du hacker", "fr", "https://www.journalduhacker.net/rss"),
+    ("dev", "LinuxFr", "fr", "https://linuxfr.org/news.atom"),
+    # Hacker News : seulement les sujets de la une très votés (250 points ou plus).
+    ("dev", "Hacker News", "en", "https://hnrss.org/frontpage?points=250"),
 ]
 
 # Fenêtre de récupération (24 h + marge)
@@ -108,6 +138,7 @@ WINDOW_HOURS = 30
 # Classement
 SCORE_PER_SITE = 2          # points par site qui parle du sujet
 SCORE_ALERT = 3             # bonus si un mot d'alerte est présent
+SCORE_FOLLOW = 4            # bonus pour un sujet suivi (FOLLOW_WORDS)
 MAJOR_MIN_SITES = 3         # repris par N sites -> majeur
 MAJOR_MIN = 3               # si moins de N majeurs, on complète avec les sujets à 2 sites
 MAJOR_MAX = 5
@@ -373,6 +404,16 @@ def _compile_rules(rules):
 
 
 KEYWORD_RULES = _compile_rules(KEYWORD_CATEGORIES)
+FOLLOW_RULE = _compile_rules([("suivi", (), FOLLOW_WORDS)])[0] if FOLLOW_WORDS else None
+
+
+def followed_word(title):
+    """Mot de FOLLOW_WORDS trouvé dans le titre, ou chaîne vide."""
+    if not FOLLOW_RULE:
+        return ""
+    _cat, _src, acronyms, words = FOLLOW_RULE
+    m = (acronyms and acronyms.search(title)) or (words and words.search(normalize(title)))
+    return m.group(0) if m else ""
 
 
 def keyword_category(article):
@@ -683,6 +724,10 @@ def make_topic(arts):
             others.append({"source": a["source"], "link": a["link"], "title": a["title"]})
     nsites = len(sources)
     preferred = any(a["lang"] == PREFERRED_LANG for a in arts)
+    followed = ""
+    if cat not in FOLLOW_IGNORED_CATS:
+        for a in arts:
+            followed = followed or followed_word(a["title"])
     return {
         "title": main["title"],
         "link": main["link"],
@@ -695,15 +740,16 @@ def make_topic(arts):
         "alert": alert,
         "rumor": rumor,
         "preferred": preferred,
-        "score": SCORE_PER_SITE * nsites + (SCORE_ALERT if alert else 0)
-                 + (SCORE_PREFERRED_LANG if preferred else 0),
+        "followed": followed,
+        "score": (SCORE_PER_SITE * nsites + (SCORE_ALERT if alert else 0) + (SCORE_FOLLOW if followed else 0)
+                  + (SCORE_PREFERRED_LANG if preferred else 0)) * CATEGORY_WEIGHTS.get(cat, 1),
         "latest": max(a["published"] for a in arts),
         "first": min(a["published"] for a in arts),
     }
 
 
 def is_major(t):
-    return t["nsites"] >= MAJOR_MIN_SITES or bool(t["alert"])  # (2 sites + alerte) inclus
+    return t["nsites"] >= MAJOR_MIN_SITES or bool(t["alert"]) or bool(t.get("followed"))
 
 
 def alternate(topics, limit):
@@ -972,6 +1018,8 @@ def tags(t, with_alert=True):
     s = badge(t["cat"])
     if with_alert and t["alert"]:
         s += '<span class="alert" title="%s">Alerte</span>' % E(t["alert"])
+    if t.get("followed"):
+        s += '<span class="sites" title="Sujet suivi : %s">★ Suivi</span>' % E(t["followed"])
     if t["nsites"] >= 2:
         s += '<span class="sites">%d sites</span>' % t["nsites"]
     return s
